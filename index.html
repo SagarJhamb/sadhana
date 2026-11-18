@@ -1454,14 +1454,13 @@ function openExt(ek){const x=EXT[ek];if(!x)return;
  const allDay=!!x.start.date;const sd=allDay?x.start.date:iso(new Date(x.start.dateTime));const s0=allDay?0:(()=>{const d=new Date(x.start.dateTime);return d.getHours()*60+d.getMinutes()})();
  const len=allDay?0:Math.max(15,Math.round((new Date(x.end.dateTime)-new Date(x.start.dateTime))/60000));
  const times=[];for(let n=0;n<24*60;n+=15)times.push(keyOf(n));const key=keyOf(s0);if(!times.includes(key))times.push(key),times.sort();
- const durs=[...SL_DURS];if(!allDay&&!durs.some(([v])=>+v===len))durs.push([String(len),len>=60?`${Math.floor(len/60)} h ${len%60?len%60+' min':''}`.trim():len+' minutes']);durs.sort((a,b)=>a[0]-b[0]);
  MODAL={ext:true,ek};
  document.getElementById('modalroot').innerHTML=`<div class="scrim" data-act="closeModal"><form class="modal" id="xform" role="dialog" aria-modal="true" aria-label="Edit event"><header><h2>Edit event</h2><p class="small muted" style="margin-top:4px">In your <b>${esc(x.cal||'Google')}</b> calendar. Changes show in Apple Calendar too.${x.rec?' This changes this one occurrence only.':''}</p></header>
   <div class="body"><label class="full">Title<input class="field" id="x_title" value="${esc(x.summary)}" autocomplete="off"></label>
    <label>Day<input class="field" type="date" id="x_date" value="${sd}"></label>
    <label class="cb" style="align-self:end;padding-bottom:10px"><input type="checkbox" class="check" id="x_all" ${allDay?'checked':''}>All day</label>
    <label>Starts<select class="field" id="x_start" ${allDay?'disabled':''}>${times.map(v=>`<option value="${v}" ${v===key?'selected':''}>${tmLabel(minOf(v))}</option>`).join('')}</select></label>
-   <label>Length<select class="field" id="x_dur" ${allDay?'disabled':''}>${durs.map(([v,l])=>`<option value="${v}" ${+v===(len||60)?'selected':''}>${l}</option>`).join('')}</select></label>
+   <label>Ends<select class="field" id="x_end" data-st="${s0}" ${allDay?'disabled':''}>${endOpts(s0,Math.min(s0+(len||60),24*60))}</select></label>
    <label class="full">Location<input class="field" id="x_loc" value="${esc(x.location)}" autocomplete="off"></label></div>
   <p class="small" id="ferr" style="color:var(--rust);padding:0 24px" hidden></p>
   <footer><button type="button" class="btn danger del" data-act="extDel">Delete</button><button type="button" class="btn ghost" data-act="closeModal">Cancel</button><button type="submit" class="btn primary">Save</button></footer></form></div>`;
@@ -1472,7 +1471,7 @@ function askCalEdit(){MODAL={ask:true};
   <footer><button type="button" class="btn ghost" data-act="closeModal">Not now</button><button type="button" class="btn primary gbtn" data-act="allowCalEdit">${GICON}Allow editing</button></footer></div></div>`}
 function extTime(d,mins){return {dateTime:`${d}T${keyOf(Math.min(mins,24*60-1))}:00`,timeZone:TZ}}
 async function saveExt(){const x=EXT[MODAL.ek];if(!x)return closeModal();const v=id=>(document.getElementById(id)||{}).value||'';
- const title=v('x_title').trim(),d=v('x_date'),all=document.getElementById('x_all').checked,st=minOf(v('x_start')),len=+v('x_dur')||60;
+ const title=v('x_title').trim(),d=v('x_date'),all=document.getElementById('x_all').checked,st=minOf(v('x_start')),len=Math.max(15,(+v('x_end')||st+60)-st);
  if(!title||!d){const e=document.getElementById('ferr');e.textContent='Add a title and a day.';e.hidden=false;return}
  let start,end;if(all){const span=x.start.date?Math.max(1,diffDays(x.start.date,x.end.date)):1;start={date:d};end={date:addDays(d,span)}}
  else{const en=st+len;start=extTime(d,st);end=en>=24*60?{dateTime:`${addDays(d,1)}T${keyOf(en-24*60)}:00`,timeZone:TZ}:extTime(d,en)}
@@ -1481,16 +1480,22 @@ async function saveExt(){const x=EXT[MODAL.ek];if(!x)return closeModal();const v
  try{await calApi(`/calendars/${encodeURIComponent(x.calId)}/events/${encodeURIComponent(x.id)}?sendUpdates=none`,{method:'PATCH',json:body});closeModal();C.extAt={};toast('Saved to your calendar');refreshView()}
  catch(e){if(btn){btn.disabled=false;btn.textContent='Save'}const er=document.getElementById('ferr');er.textContent=e.code==='offline'?'You seem to be offline. Try again when you are connected.':e.code==='scope'||e.code==='auth'?'Google did not allow this change. Reconnect in Settings and try again.':'Google could not save that change. Try again in a moment.';er.hidden=false}}
 
+/* finish times: every 15 minutes after the start, up to midnight, with the length alongside */
+const lenLabel=m=>m<60?`${m} min`:`${Math.floor(m/60)} hr${m>=120?'s':''}${m%60?' '+(m%60)+' min':''}`;
+function endOpts(st,en){let o='';for(let n=st+15;n<=24*60;n+=15)o+=`<option value="${n}" ${n===en?'selected':''}>${n===24*60?'Midnight':tmLabel(n)} (${lenLabel(n-st)})</option>`;
+ if(en>st&&(en-st)%15)o=`<option value="${en}" selected>${tmLabel(en)} (${lenLabel(en-st)})</option>`+o;return o}
+function syncEnd(startId,endId){const a=document.getElementById(startId),b=document.getElementById(endId);if(!a||!b)return;
+ const old=+b.dataset.st,len=Math.max(15,(+b.value||old+60)-old),st=minOf(a.value);b.innerHTML=endOpts(st,Math.min(st+len,24*60));b.dataset.st=st}
+
 /* day plan item sheet (new or edit) */
 const SL_DURS=[['15','15 minutes'],['30','30 minutes'],['45','45 minutes'],['60','1 hour'],['90','1½ hours'],['120','2 hours'],['150','2½ hours'],['180','3 hours'],['240','4 hours'],['300','5 hours'],['360','6 hours'],['480','8 hours']];
-function openSlot(d,k,start){const x=D(d);const isNew=!k;const key=k||keyOf(start);const title=isNew?'':(x.schedule[k]||'');const dur=String(((x.dur||{})[key])||(isNew?'60':''));const cat=isNew?'':validCat((x.cat||{})[key]);
+function openSlot(d,k,start){const x=D(d);const isNew=!k;const key=k||keyOf(start);const title=isNew?'':(x.schedule[k]||'');const dur=String(((x.dur||{})[key])||(isNew?'60':''));const st0=minOf(key);const en0=isNew?Math.min(st0+60,24*60):((schedItems(d).find(i=>i.act.includes(`data-k="${k}"`))||{}).en||Math.min(st0+60,24*60));const cat=isNew?'':validCat((x.cat||{})[key]);
  MODAL={slot:true,d,k:isNew?null:k};const times=[];for(let n=0;n<24*60;n+=15)times.push(keyOf(n));if(!times.includes(key))times.push(key),times.sort();
- const durs=[...(dur===''?[['','Until the next item']]:[]),...SL_DURS];if(dur&&!durs.some(([v])=>v===dur))durs.push([dur,dur+' minutes']);
  document.getElementById('modalroot').innerHTML=`<div class="scrim" data-act="closeModal"><form class="modal" id="sform" role="dialog" aria-modal="true" aria-label="${isNew?'New':'Edit'} day plan item"><header><h2>${isNew?'New':'Edit'} day plan item</h2><p class="small muted" style="margin-top:4px">${isNew?'Adds to your day plan':'From your day plan'}${db.settings.gcal?' and your Sadhana calendar':''}.</p></header>
   <div class="body"><label class="full">What<input class="field" id="s_title" value="${esc(title)}" placeholder="e.g. Chambers, call with solicitor, Pilates" autocomplete="off"></label>
    <label>Day<input class="field" type="date" id="s_date" value="${d}"></label>
    <label>Starts<select class="field" id="s_start">${times.map(v=>`<option value="${v}" ${v===key?'selected':''}>${tmLabel(minOf(v))}</option>`).join('')}</select></label>
-   <label>Length<select class="field" id="s_dur">${durs.map(([v,l])=>`<option value="${v}" ${v===dur?'selected':''}>${l}</option>`).join('')}</select></label>
+   <label>Ends<select class="field" id="s_end" data-st="${st0}">${endOpts(st0,en0)}</select></label>
    <label>Category<select class="field" id="s_cat">${catOpts(cat,'No category')}</select></label></div>
   <p class="small" id="ferr" style="color:var(--rust);padding:0 24px" hidden></p>
   <footer>${isNew?'':`<button type="button" class="btn danger del" data-act="slotDel">Delete</button>`}<button type="button" class="btn ghost" data-act="closeModal">Cancel</button><button type="submit" class="btn primary">${isNew?'Add':'Save'}</button></footer></form></div>`;
@@ -1498,10 +1503,10 @@ function openSlot(d,k,start){const x=D(d);const isNew=!k;const key=k||keyOf(star
 function clearSlot(d,k){const x=D(d);x.schedule[k]='';if(x.dur&&x.dur[k])x.dur[k]='';if(x.cat&&x.cat[k])x.cat[k]=''}
 function saveSlot(){const {d,k}=MODAL;const v=id=>(document.getElementById(id)||{}).value||'';const title=v('s_title').trim();
  if(!title){const e=document.getElementById('ferr');e.textContent='Add what it is to save.';e.hidden=false;document.getElementById('s_title').focus();return}
- const nd=v('s_date')||d;let nk=v('s_start');const du=v('s_dur'),ca=v('s_cat');
+ const nd=v('s_date')||d;let nk=v('s_start');const ca=v('s_cat');const en=+v('s_end');if(!(en>minOf(nk))){const e=document.getElementById('ferr');e.textContent='The finish time needs to be after the start.';e.hidden=false;return}
  if(k)clearSlot(d,k);const y=D(nd);y.dur=y.dur||{};y.cat=y.cat||{};
  let moved=false;while((y.schedule[nk]||'').trim()&&minOf(nk)<24*60-15){nk=keyOf(minOf(nk)+15);moved=true}
- y.schedule[nk]=title;y.dur[nk]=du;y.cat[nk]=ca;closeModal();save();render();if(moved)toast(`Something already starts then, so this starts at ${tmLabel(minOf(nk))}`)}
+ y.schedule[nk]=title;y.dur[nk]=String(Math.max(15,en-minOf(nk)));y.cat[nk]=ca;closeModal();save();render();if(moved)toast(`Something already starts then, so this starts at ${tmLabel(minOf(nk))}`)}
 
 /* month grid */
 function monthGrid(m,sel){const t=today(),first=parse(m+'-01'),lead=(first.getDay()+6)%7,n=daysIn(m);const cells=[];for(let i=0;i<lead;i++)cells.push('');for(let i=1;i<=n;i++)cells.push(`${m}-${pad(i)}`);while(cells.length%7)cells.push('');
@@ -1985,7 +1990,7 @@ document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.bind&&t.ty
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.dataset.bind)return;if(t.type==='checkbox'){setPath(t.dataset.bind,t.checked);save();render()}else if(t.tagName==='SELECT'){setPath(t.dataset.bind,t.value);save();if(t.dataset.bind==='settings.theme')applyTheme();render()}
  else if(t.dataset.bind.startsWith('settings.'))render()});
 document.addEventListener('submit',ev=>{if(ev.target.id==='mform'){ev.preventDefault();submitForm()}else if(ev.target.id==='sform'){ev.preventDefault();saveSlot()}else if(ev.target.id==='xform'){ev.preventDefault();saveExt()}});
-document.addEventListener('change',ev=>{if(ev.target.id==='x_all'){['x_start','x_dur'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=ev.target.checked})}});
+document.addEventListener('change',ev=>{if(ev.target.id==='s_start')syncEnd('s_start','s_end');if(ev.target.id==='x_start')syncEnd('x_start','x_end');if(ev.target.id==='x_all'){['x_start','x_end'].forEach(id=>{const el=document.getElementById(id);if(el)el.disabled=ev.target.checked})}});
 document.addEventListener('change',async ev=>{const el=ev.target;if(!el||el.dataset.upload!=='cases'||!el.files||!el.files.length)return;
  const fs=[...el.files],ty=S.f.ct&&S.f.ct!=='__none'?S.f.ct:'';toast(`Adding ${fs.length} case${fs.length===1?'':'s'}…`);
  for(const f of fs){const file=await putFile(f);const name=f.name.replace(/\.[a-z0-9]+$/i,'').replace(/[_]+/g,' ').trim();db.cases.push({id:uid(),name,type:ty,file,citation:'',summary:''})}
