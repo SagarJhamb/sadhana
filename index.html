@@ -1548,7 +1548,7 @@ function vDay(){const d=S.date,x=D(d),P=`days.${d}`;
    <div><div class="cardhead"><span class="band">Tasks</span><span class="muted small">From your to-do list</span></div>${unfinishedOn(d)?`<button class="btn sm movall" data-act="moveAll" data-from="${d}">${ic('right')}Move everything unfinished to ${moveLabel(d).toLowerCase()}</button>`:''}
     <div style="margin-top:4px">${tasks.map(t=>todoRow(t,d)).join('')||'<p class="muted small" style="padding:8px 0">No tasks planned for this day.</p>'}</div>
     <div class="addline"><input id="addDayTodo" data-add="dayTodo" placeholder="Add a task for this day and press Enter"></div></div>
-   <div><span class="band">Quick to-dos</span><p class="muted small" style="margin-top:4px">Also on your Notes list. Unticked ones move to Projects &amp; to-dos at the end of the day.</p><div class="lines" style="margin-top:6px">${x.quick.map((q,i)=>`<div class="ln nohour"><input type="checkbox" class="check" data-bind="${P}.quick.${i}.done" ${q.done?'checked':''} aria-label="Done" style="margin-bottom:7px"><input class="hand" id="q${i}" data-bind="${P}.quick.${i}.t" value="${esc(q.t)}" ${q.done?'style="text-decoration:line-through;opacity:.6"':''}>${lineMove(d,'quick',i,q)}</div>`).join('')}</div></div>
+   <div><span class="band">Quick to-dos</span><p class="muted small" style="margin-top:4px">Also on your Notes list. Unticked ones stay on that list after today.</p><div class="lines" style="margin-top:6px">${x.quick.map((q,i)=>`<div class="ln nohour"><input type="checkbox" class="check" data-bind="${P}.quick.${i}.done" ${q.done?'checked':''} aria-label="Done" style="margin-bottom:7px"><input class="hand" id="q${i}" data-bind="${P}.quick.${i}.t" value="${esc(q.t)}" ${q.done?'style="text-decoration:line-through;opacity:.6"':''}>${lineMove(d,'quick',i,q)}</div>`).join('')}</div></div>
    <div><span class="band">Today I'm grateful for</span><input class="hand" id="grat" data-bind="${P}.grateful" value="${esc(x.grateful||'')}" style="border-bottom:1px solid var(--line)"></div>
    <div class="trackers">
     <div class="tk"><span class="band">Water</span><div class="glasses">${[1,2,3,4,5,6,7,8].map(n=>`<button class="${(x.water||0)>=n?'on':''}" data-act="water" data-n="${n}" aria-label="${n} glasses">${glass}</button>`).join('')}</div></div>
@@ -1646,12 +1646,15 @@ const ROLL_DAYS=14;
 function rollQuick(){if(configured()&&(tokenOk()||ls.get('sadhana.signedIn'))&&!G.syncedOnce)return 0;
  const t=today(),from=addDays(t,-ROLL_DAYS);let n=0;
  for(const d of Object.keys(db.days||{})){if(d>=t||d<from)continue;(db.days[d].quick||[]).forEach((q,i)=>{const tt=(q&&q.t||'').trim();if(!tt||q.done||q.gone)return;
-  const id='q_'+d.replace(/-/g,'')+'_'+i;if(!db.todos.some(z=>z.id===id))db.todos.push({id,title:tt,priority:'Normal',fromDay:d});q.gone=true;q.moved=id;if(db.noteOrder)delete db.noteOrder[`ln|${d}|${i}`];n++})}
- if(n){save();setTimeout(()=>toast(`${n} unfinished quick to-do${n===1?'':'s'} moved to Projects & to-dos`),400)}return n}
+  const id='q_'+d.replace(/-/g,'')+'_'+i;db.noteTodos=db.noteTodos||[];if(!db.noteTodos.some(z=>z.id===id)&&!db.todos.some(z=>z.id===id))db.noteTodos.push({id,t:tt,done:false,at:parse(d).getTime()+i,fromDay:d});q.gone=true;q.moved=id;if(db.noteOrder)delete db.noteOrder[`ln|${d}|${i}`];n++})}
+ if(n){save();setTimeout(()=>toast(`${n} unfinished quick to-do${n===1?'':'s'} moved to your Notes list`),400)}return n}
+/* items the earlier version moved to Projects & to-dos go back to the Notes list, unless she has since given them a project or date */
+function unrollTodos(){let n=0;db.noteTodos=db.noteTodos||[];db.todos=db.todos.filter(t=>{if(!(t.fromDay&&/^q_/.test(t.id)&&!t.done&&!t.project&&!t.planned&&!t.due&&!t.notes))return true;
+ if(!db.noteTodos.some(z=>z.id===t.id))db.noteTodos.push({id:t.id,t:t.title,done:false,at:parse(t.fromDay).getTime(),fromDay:t.fromDay});n++;return false});if(n)save();return n}
 function noteItems(){const t=today(),o=db.noteOrder||{},out=[];
  Object.keys(db.days||{}).filter(d=>d>=t).sort().forEach(d=>(db.days[d].quick||[]).forEach((q,i)=>{const tt=(q&&q.t||'').trim();if(!tt||q.gone||(q.done&&d!==t))return;const key=`ln|${d}|${i}`;
   out.push({key,t:q.t,done:!!q.done,day:d,bind:`days.${d}.quick.${i}`,ord:o[key]??(parse(d).getTime()+i)})}));
- (db.noteTodos||[]).forEach((x,i)=>{const key='nt|'+x.id;out.push({key,t:x.t,done:!!x.done,day:'',bind:`noteTodos.${i}`,ord:o[key]??(x.at||0)})});
+ (db.noteTodos||[]).forEach((x,i)=>{const key='nt|'+x.id;out.push({key,t:x.t,done:!!x.done,day:'',from:x.fromDay||'',bind:`noteTodos.${i}`,ord:o[key]??(x.at||0)})});
  return out.sort((a,b)=>a.ord-b.ord)}
 function noteTake(key){const [k,a,b]=key.split('|');if(db.noteOrder)delete db.noteOrder[key];
  if(k==='nt'){const i=db.noteTodos.findIndex(x=>x.id===a);if(i<0)return '';const tt=db.noteTodos[i].t;db.noteTodos.splice(i,1);return (tt||'').trim()}
@@ -1665,13 +1668,13 @@ function vNotes(){const all=noteItems(),open=all.filter(x=>!x.done),done=all.fil
  const row=(x,i)=>`<div class="nrow ${x.done?'done':''}">
   <input type="checkbox" class="check" data-bind="${x.bind}.done" ${x.done?'checked':''} aria-label="Done">
   <input class="ntext" id="n_${x.key.replace(/[^a-z0-9]/gi,'_')}" data-bind="${x.bind}.t" value="${esc(x.t)}" aria-label="To-do">
-  ${x.day?`<span class="pill ${x.day===today()?'':'plain'} nday">${noteDay(x.day)}</span>`:''}
+  ${x.day?`<span class="pill ${x.day===today()?'':'plain'} nday">${noteDay(x.day)}</span>`:x.from?`<span class="pill plain nday" title="Not done on ${fShort(x.from)}">From ${x.from===addDays(today(),-1)?'yesterday':fShort(x.from)}</span>`:''}
   <span class="nacts">${x.done?'':`<button class="iconbtn" data-act="noteUp" data-key="${esc(x.key)}" ${i===0?'disabled':''} aria-label="Move up">${ic('caret','up')}</button><button class="iconbtn" data-act="noteDown" data-key="${esc(x.key)}" ${i===open.length-1?'disabled':''} aria-label="Move down">${ic('caret')}</button><button class="movebtn" data-act="noteDayPick" data-key="${esc(x.key)}" data-day="${x.day}" title="${x.day?'Move to another day':'Put it on a day'}">${ic('day')}Day</button><button class="movebtn" data-act="noteToTodo" data-key="${esc(x.key)}" title="Move to Projects &amp; to-dos">${ic('right')}To-dos</button>`}<button class="iconbtn" data-act="noteDel" data-key="${esc(x.key)}" aria-label="Delete">${ic('x')}</button></span></div>`;
  const notes=(db.notes||[]).map((n,i)=>[n,i]).sort((a,b)=>(b[0].at||0)-(a[0].at||0));
  return head('Notes','One to-do list for everything, and space to jot things down.',`<button class="btn" data-act="noteNew">${ic('plus')}New note</button>`)+`
  <div class="grid2 split" style="align-items:start">
   <section class="card"><div class="cardhead"><h3>To-do list</h3><span class="muted small num">${open.length} to do</span></div>
-   <p class="muted small" style="margin-top:4px">Your quick to-dos from the day plan show here too. Anything not ticked off by the end of its day moves to Projects &amp; to-dos.</p>
+   <p class="muted small" style="margin-top:4px">Your quick to-dos from the day plan show here too. Anything not ticked off by the end of its day stays here, marked with the day it was from.</p>
    <input class="field" id="noteadd" data-add="note" placeholder="Add a to-do and press Enter" style="margin:12px 0 6px;font-size:1rem" enterkeyhint="done">
    <div class="nlist">${open.map(row).join('')||'<div class="empty">Nothing on your list. Add something above, or in today\'s quick to-dos.</div>'}</div>
    ${done.length?`<div class="rule"></div><div class="row" style="justify-content:space-between"><span class="sec" style="margin:0">Done (${done.length})</span>${done.some(x=>!x.day)?`<button class="btn sm" data-act="noteClear">Clear ticked</button>`:''}</div><div class="nlist">${done.map(row).join('')}</div>`:''}
@@ -1881,7 +1884,7 @@ function signBanner(){if(!configured())return '';
 
 const VIEWS={home:vHome,planning:vPlanning,projects:vProjects,growth:vGrowth,health:vHealth,shop:vShop,finance:vFinance,org:vOrg,bar:vBar,notes:vNotes,sat:vSat,settings:vSettings};
 function renderNav(){document.getElementById('nav').innerHTML=NAV.map(([k,l])=>`<button class="${S.view===k?'on':''}" data-act="nav" data-v="${k}">${ic(NICON[k])}<span>${l}</span></button>`).join('')}
-function render(){if(db)rollQuick();const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;const tl0=document.getElementById('tls'),tlTop=tl0?tl0.scrollTop:null,tlKey=tl0?tl0.dataset.key:null;
+function render(){if(db){unrollTodos();rollQuick()}const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;const tl0=document.getElementById('tls'),tlTop=tl0?tl0.scrollTop:null,tlKey=tl0?tl0.dataset.key:null;
  renderNav();document.getElementById('view').innerHTML=signBanner()+VIEWS[S.view]();{const ts=document.getElementById('tmslot');if(ts)ts.innerHTML=(S.view==='home'||S.view==='bar')?'':tmPill()}tickClock();hydrate();{const n=document.getElementById('tls');if(n){n.scrollTop=(tlTop!=null&&n.dataset.key===tlKey)?tlTop:(+n.dataset.start)/60*HH}}
  if(aid){const e=document.getElementById(aid);if(e){e.focus();try{if(pos!=null)e.setSelectionRange(pos,pos)}catch(_){}}}}
 async function hydrate(){for(const el of document.querySelectorAll('[data-file]')){const u=await fileURL(el.dataset.file);if(u)el.src=u}}
