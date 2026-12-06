@@ -11,6 +11,7 @@ A calm, all-in-one life planner for a barrister who follows BAPS satsang. It run
 | Home | Today at a glance: three non-negotiables, to-dos, schedule, hearings, timer |
 | Planning | Day plan in 30 or 60 minute slots, week and month views, calendar categories, events from her own calendars |
 | Projects & to-dos | Projects, to-dos with priorities, planned and due dates |
+| Notes | One to-do list combining every quick to-do from the day plan with things added straight to Notes; reorder, give items a day, or send them to Projects & to-dos. Free notes alongside. Unticked quick to-dos move to Projects & to-dos at the end of their day. |
 | Personal growth | Habits, weekly audits, vision board |
 | Health & fitness | Weekly workout and meal plan, workout and meal libraries |
 | Shopping list | Grouped by aisle, fills from planned meals and recipes, "usuals", copy as text |

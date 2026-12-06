@@ -340,6 +340,19 @@ tbody tr.nohover:hover td{background:none}
 .coacts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .cot .meta{display:flex;gap:6px;flex-wrap:wrap}
 .movebtn.quiet{border-color:transparent;background:none}
+.nrow{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;align-items:center;gap:4px 10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.nrow .nday{grid-column:3}.nrow .nacts{grid-column:4}
+.nrow:last-child{border-bottom:0}
+.nrow .ntext{min-width:0;border:0;background:transparent;font:1.02rem var(--serif);color:var(--ink);padding:4px 2px}
+.nrow.done .ntext{text-decoration:line-through;color:var(--muted)}
+.nacts{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+.nacts .iconbtn{padding:4px}
+@media (max-width:700px){.nrow .nacts{grid-column:2/-1;justify-content:flex-start;margin-left:-4px}.nrow.done .nacts{grid-column:4;grid-row:1}}
+.nacts .iconbtn[disabled]{opacity:.25;pointer-events:none}
+.nacts svg.up{transform:rotate(180deg)}
+.notepick{max-width:150px;padding:4px 8px;font-size:.85rem}
+.note .ntitle{flex:1;min-width:0;border:0;background:none;font:500 1.15rem var(--serif);color:var(--ink);padding:2px 0}
+.note .nbody{width:100%;min-height:120px;border:0;background:none;resize:vertical;font:.98rem/1.55 var(--sans);color:var(--ink);margin-top:6px;padding:0}
 .copick{max-width:160px;padding:4px 8px;font-size:.85rem}.movall svg{width:14px;height:14px}
 .exnote{font-size:.84rem;color:var(--clay);background:var(--clay-soft);border-radius:10px;padding:10px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 
@@ -566,6 +579,7 @@ const P={
  bar:'M12 4v16M7.5 20h9M5 7.5h14M5 7.5 2.5 13.5h5zM19 7.5l-2.5 6h5zM12 4v3.5',
  sat:'M12 19.5c-4.4 0-8-2.3-9-6.3 3.4-.2 6.6 1.3 9 4.1 2.4-2.8 5.6-4.3 9-4.1-1 4-4.6 6.3-9 6.3zM12 17.3c-2.2-3.3-2.2-7.6 0-11.3 2.2 3.7 2.2 8 0 11.3z',
  set:'M4 6.5h9M17 6.5h3M4 12h3M11 12h9M4 17.5h11M19 17.5h1M15 4.5v4M9 10v4M17 15.5v4',
+ notes:'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5',
  cart:'M3 4h2.2l2.3 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2M10 20.5a1 1 0 1 0 0-.01M17 20.5a1 1 0 1 0 0-.01',
  pin:'M12 21s-6-5.6-6-11a6 6 0 1 1 12 0c0 5.4-6 11-6 11zM12 12.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',
  caret:'M6 9l6 6 6-6',
@@ -767,7 +781,7 @@ async function sync(){
    const rev=G.rev,snap=JSON.stringify(db);
    const res=G.fileId?await updateFile(G.fileId,snap,'application/json'):await createFile(DATA,snap,'application/json');
    G.fileId=res.id;G.version=res.version;G.base=JSON.parse(snap);G.syncedRev=rev}
-  await persist();setStatus(dirty()?'Syncing…':'Synced');calSoon();maybeBackup()
+  await persist();setStatus(dirty()?'Syncing…':'Synced');calSoon();maybeBackup();if(!G.syncedOnce){G.syncedOnce=true;if(rollQuick())refreshView()}
  }catch(e){
   G.problem=e.code==='api_off'||e.code==='scope'?e.code:null;
   setStatus(e.code==='offline'?'Offline: saved on this device':e.code==='auth'?'Tap to reconnect':e.code==='api_off'?'Drive API is off: see Settings':e.code==='scope'?'Tap to allow Drive access':e.code==='busy'?'Google is busy: will retry':'Not synced yet: will retry');
@@ -1215,6 +1229,7 @@ function seed(){
    {id:uid(),date:addDays(t,-42),matter:m1,work:'Advice on merits',basis:'Hourly',hours:3,rate:150,status:'Invoiced',feeNote:'FN-014',ex},
    {id:uid(),date:addDays(t,-120),matter:m2,work:'First hearing',basis:'Brief fee',amount:900,status:'Invoiced',feeNote:'FN-011',ex}],
   cases:[],
+  noteTodos:[],notes:[],noteOrder:{},
   fees:[
    {id:uid(),number:'FN-014',matter:m1,solicitor:'Example & Co LLP',sent:addDays(t,-40),amount:450,status:'Outstanding',ex},
    {id:uid(),number:'FN-011',matter:m2,solicitor:'Sample Law',sent:addDays(t,-110),amount:900,status:'Outstanding',ex},
@@ -1241,8 +1256,8 @@ function getPath(path){return path.split('.').reduce((o,k)=>o==null?undefined:o[
 
 /* ---------- ui state ---------- */
 const S={view:'home',sub:{planning:'day',growth:'habits',health:'plan',finance:'overview',org:'calendar',bar:'matters',sat:'hindu'},date:today(),week:monday(today()),month:ymOf(today()),year:today().slice(0,4),homeTab:'planned',shut:{},f:{todo:'open',tag:'',q:'',txMonth:ymOf(today()),proj:null,rest:'All',seva:'Open',wl:'All',hd:'Upcoming'},calMonth:ymOf(today()),hMonth:ymOf(today()),moodYear:today().slice(0,4)};
-const NAV=[['home','Home'],['planning','Planning'],['projects','Projects & to-dos'],['bar','Legal tracker'],['growth','Personal growth'],['health','Health & fitness'],['shop','Shopping list'],['finance','Finance'],['org','Organisation'],['sat','Satsang'],['settings','Settings']];
-const NICON={home:'home',planning:'plan',projects:'proj',growth:'growth',health:'health',shop:'cart',finance:'fin',org:'org',bar:'bar',sat:'sat',settings:'set'};
+const NAV=[['home','Home'],['planning','Planning'],['projects','Projects & to-dos'],['bar','Legal tracker'],['notes','Notes'],['growth','Personal growth'],['health','Health & fitness'],['shop','Shopping list'],['finance','Finance'],['org','Organisation'],['sat','Satsang'],['settings','Settings']];
+const NICON={home:'home',planning:'plan',projects:'proj',growth:'growth',health:'health',shop:'cart',finance:'fin',org:'org',bar:'bar',notes:'notes',sat:'sat',settings:'set'};
 
 /* ---------- small components ---------- */
 const pill=(t,tone='')=>t?`<span class="pill ${tone}">${esc(t)}</span>`:'';
@@ -1285,7 +1300,9 @@ function carryCard(){const xs=carried();if(!xs.length)return '';const one=xs.len
 function leftToday(){const t=today(),out=db.todos.filter(x=>isOn(x,t)&&!isCarried(x)).map(x=>x.title);
  const x=db.days[t];if(x)['nonneg','quick'].forEach(k=>(x[k]||[]).forEach(q=>{const tt=(q&&q.t||'').trim();if(tt&&!q.done&&!q.gone)out.push(tt)}));return out}
 let UNDO=null;
-function snapUndo(label){UNDO={todos:clone(db.todos),days:clone(db.days)};return label}
+function noteShift(key,dir){const xs=noteItems().filter(x=>!x.done),i=xs.findIndex(x=>x.key===key),j=i+dir;if(i<0||j<0||j>=xs.length)return;
+ [xs[i],xs[j]]=[xs[j],xs[i]];db.noteOrder=db.noteOrder||{};xs.forEach((x,k)=>db.noteOrder[x.key]=k);save();render()}
+function snapUndo(label){UNDO={todos:clone(db.todos),days:clone(db.days),noteTodos:clone(db.noteTodos||[]),noteOrder:clone(db.noteOrder||{})};return label}
 function moveTodoTo(t,to){t.planned=to;let due=false;if(t.due&&t.due<to){t.due=to;due=true}return due}
 /* a non-negotiable or quick to-do line goes into the next day's first free line (non-negotiables overflow into quick to-dos, then the to-do list) */
 function moveDayLine(d,k,i,to){const x=D(d),q=x[k][i],t=(q&&q.t||'').trim();if(!t||q.done||q.gone)return '';const y=D(to);
@@ -1531,7 +1548,7 @@ function vDay(){const d=S.date,x=D(d),P=`days.${d}`;
    <div><div class="cardhead"><span class="band">Tasks</span><span class="muted small">From your to-do list</span></div>${unfinishedOn(d)?`<button class="btn sm movall" data-act="moveAll" data-from="${d}">${ic('right')}Move everything unfinished to ${moveLabel(d).toLowerCase()}</button>`:''}
     <div style="margin-top:4px">${tasks.map(t=>todoRow(t,d)).join('')||'<p class="muted small" style="padding:8px 0">No tasks planned for this day.</p>'}</div>
     <div class="addline"><input id="addDayTodo" data-add="dayTodo" placeholder="Add a task for this day and press Enter"></div></div>
-   <div><span class="band">Quick to-dos</span><div class="lines" style="margin-top:6px">${x.quick.map((q,i)=>`<div class="ln nohour"><input type="checkbox" class="check" data-bind="${P}.quick.${i}.done" ${q.done?'checked':''} aria-label="Done" style="margin-bottom:7px"><input class="hand" id="q${i}" data-bind="${P}.quick.${i}.t" value="${esc(q.t)}" ${q.done?'style="text-decoration:line-through;opacity:.6"':''}>${lineMove(d,'quick',i,q)}</div>`).join('')}</div></div>
+   <div><span class="band">Quick to-dos</span><p class="muted small" style="margin-top:4px">Also on your Notes list. Unticked ones move to Projects &amp; to-dos at the end of the day.</p><div class="lines" style="margin-top:6px">${x.quick.map((q,i)=>`<div class="ln nohour"><input type="checkbox" class="check" data-bind="${P}.quick.${i}.done" ${q.done?'checked':''} aria-label="Done" style="margin-bottom:7px"><input class="hand" id="q${i}" data-bind="${P}.quick.${i}.t" value="${esc(q.t)}" ${q.done?'style="text-decoration:line-through;opacity:.6"':''}>${lineMove(d,'quick',i,q)}</div>`).join('')}</div></div>
    <div><span class="band">Today I'm grateful for</span><input class="hand" id="grat" data-bind="${P}.grateful" value="${esc(x.grateful||'')}" style="border-bottom:1px solid var(--line)"></div>
    <div class="trackers">
     <div class="tk"><span class="band">Water</span><div class="glasses">${[1,2,3,4,5,6,7,8].map(n=>`<button class="${(x.water||0)>=n?'on':''}" data-act="water" data-n="${n}" aria-label="${n} glasses">${glass}</button>`).join('')}</div></div>
@@ -1614,12 +1631,53 @@ function vProjects(){
  return head('Projects &amp; to-dos','Every project with its tasks, and every to-do in one place.',addBtn('todos','New to-do',{priority:'Normal'})+addBtn('projects','New project',{status:'Not started'}))+
  `<div class="board">${st.map(s=>{const ps=db.projects.filter(p=>(p.status||'Not started')===s);return `<div class="col"><div class="cardhead">${sp(s)}<span class="muted small num">${ps.length}</span></div>${ps.map(p=>{const pr=projProgress(p.id);const od=p.due&&p.due<today()&&s!=='Done';return `<button class="ic" data-act="openProject" data-id="${p.id}"><span class="t">${esc(p.name)}</span><span class="row">${p.area?pill(p.area,'plain'):''}${p.due?pill((od?'Overdue ':'Due ')+fShort(p.due),od?'rust':''):''}</span><div class="bar"><i style="width:${pr.total?pr.done/pr.total*100:0}%"></i></div><span class="muted small num">${pr.done} of ${pr.total} tasks</span></button>`}).join('')}<button class="btn ghost sm" data-act="add" data-col="projects" data-preset='${esc(JSON.stringify({status:s}))}'>${ic('plus')}Add</button></div>`}).join('')}</div>
  <section class="card"><div class="cardhead"><h2>All to-dos</h2><div class="row">${[['open','Open'],['done','Done'],['all','All']].map(([v,l])=>`<button class="chip ${S.f.todo===v?'on':''}" data-act="filt" data-k="todo" data-v="${v}">${l}</button>`).join('')}</div></div>
- <div style="margin-top:12px">${table('todos',ts,[{l:'',f:t=>`<input type="checkbox" class="check" data-act="toggleTodo" data-id="${t.id}" ${t.done?'checked':''} aria-label="Done">`},{l:'Task',t:1,f:t=>`<span style="${t.done?'text-decoration:line-through;color:var(--muted)':''}">${esc(t.title)}</span>`},{l:'Priority',f:t=>sp(t.priority||'Normal')},{l:'Project',f:t=>esc(nameOf('projects',t.project))},{l:'Planned',f:t=>fShort(t.planned)},{l:'Due',f:t=>fShort(t.due)}],'No to-dos here.')}</div></section>`}
+ <div style="margin-top:12px">${table('todos',ts,[{l:'',f:t=>`<input type="checkbox" class="check" data-act="toggleTodo" data-id="${t.id}" ${t.done?'checked':''} aria-label="Done">`},{l:'Task',t:1,f:t=>`<span style="${t.done?'text-decoration:line-through;color:var(--muted)':''}">${esc(t.title)}</span>${t.fromDay?` <span class="muted small">quick to-do, ${fShort(t.fromDay)}</span>`:''}`},{l:'Priority',f:t=>sp(t.priority||'Normal')},{l:'Project',f:t=>esc(nameOf('projects',t.project))},{l:'Planned',f:t=>fShort(t.planned)},{l:'Due',f:t=>fShort(t.due)}],'No to-dos here.')}</div></section>`}
 function vProject(p){const ts=db.todos.filter(t=>t.project===p.id).sort((a,b)=>(a.done-b.done)||PRI.indexOf(a.priority||'Normal')-PRI.indexOf(b.priority||'Normal'));const pr=projProgress(p.id);
  return `<div><button class="btn ghost sm" data-act="closeProject">${ic('left')}All projects</button></div>
  ${head(esc(p.name),esc(p.description||''),`<button class="btn" data-act="edit" data-col="projects" data-id="${p.id}">Edit project</button>`)}
  <div class="grid4"><div class="stat"><span class="l">Status</span><span>${sp(p.status||'Not started')}</span></div><div class="stat"><span class="l">Due</span><span class="v">${p.due?fShort(p.due):'—'}</span></div><div class="stat"><span class="l">Progress</span><span class="v">${pr.total?Math.round(pr.done/pr.total*100):0}%</span></div><div class="stat"><span class="l">Tasks</span><span class="v">${pr.done}/${pr.total}</span></div></div>
  <section class="card"><h3>Tasks</h3><div style="margin-top:8px">${ts.map(todoRow).join('')||'<p class="muted small">No tasks yet.</p>'}</div><div class="addline"><input id="addProjTodo" data-add="projTodo" data-id="${p.id}" placeholder="Add a task and press Enter"></div></section>`}
+
+/* ---------- NOTES ----------
+   One list: every quick to-do from today and coming days (from the day plan), plus things added here with no day.
+   She can reorder it, give an item a day, or send it to Projects & to-dos.
+   At the end of each day, unticked quick to-dos move to Projects & to-dos (rollQuick). */
+const ROLL_DAYS=14;
+function rollQuick(){if(configured()&&(tokenOk()||ls.get('sadhana.signedIn'))&&!G.syncedOnce)return 0;
+ const t=today(),from=addDays(t,-ROLL_DAYS);let n=0;
+ for(const d of Object.keys(db.days||{})){if(d>=t||d<from)continue;(db.days[d].quick||[]).forEach((q,i)=>{const tt=(q&&q.t||'').trim();if(!tt||q.done||q.gone)return;
+  const id='q_'+d.replace(/-/g,'')+'_'+i;if(!db.todos.some(z=>z.id===id))db.todos.push({id,title:tt,priority:'Normal',fromDay:d});q.gone=true;q.moved=id;if(db.noteOrder)delete db.noteOrder[`ln|${d}|${i}`];n++})}
+ if(n){save();setTimeout(()=>toast(`${n} unfinished quick to-do${n===1?'':'s'} moved to Projects & to-dos`),400)}return n}
+function noteItems(){const t=today(),o=db.noteOrder||{},out=[];
+ Object.keys(db.days||{}).filter(d=>d>=t).sort().forEach(d=>(db.days[d].quick||[]).forEach((q,i)=>{const tt=(q&&q.t||'').trim();if(!tt||q.gone||(q.done&&d!==t))return;const key=`ln|${d}|${i}`;
+  out.push({key,t:q.t,done:!!q.done,day:d,bind:`days.${d}.quick.${i}`,ord:o[key]??(parse(d).getTime()+i)})}));
+ (db.noteTodos||[]).forEach((x,i)=>{const key='nt|'+x.id;out.push({key,t:x.t,done:!!x.done,day:'',bind:`noteTodos.${i}`,ord:o[key]??(x.at||0)})});
+ return out.sort((a,b)=>a.ord-b.ord)}
+function noteTake(key){const [k,a,b]=key.split('|');if(db.noteOrder)delete db.noteOrder[key];
+ if(k==='nt'){const i=db.noteTodos.findIndex(x=>x.id===a);if(i<0)return '';const tt=db.noteTodos[i].t;db.noteTodos.splice(i,1);return (tt||'').trim()}
+ const q=((db.days[a]||{}).quick||[])[+b];if(!q)return '';const tt=q.t;db.days[a].quick[+b]={t:'',done:false};return (tt||'').trim()}
+function noteMove(key,to){const tt=noteTake(key);if(!tt)return '';
+ if(!to){db.noteTodos.push({id:uid(),t:tt,done:false,at:Date.now()});return 'your list, with no day'}
+ const y=D(to),j=y.quick.findIndex(z=>!(z.t||'').trim());if(j>=0){y.quick[j]={t:tt,done:false};if(db.noteOrder)delete db.noteOrder[`ln|${to}|${j}`];return dayWord(to)}
+ db.todos.push({id:uid(),title:tt,priority:'Normal',planned:to});return dayWord(to)+"'s to-dos"}
+const noteDay=d=>{const w=dayWord(d);return w.charAt(0).toUpperCase()+w.slice(1)};
+function vNotes(){const all=noteItems(),open=all.filter(x=>!x.done),done=all.filter(x=>x.done);
+ const row=(x,i)=>`<div class="nrow ${x.done?'done':''}">
+  <input type="checkbox" class="check" data-bind="${x.bind}.done" ${x.done?'checked':''} aria-label="Done">
+  <input class="ntext" id="n_${x.key.replace(/[^a-z0-9]/gi,'_')}" data-bind="${x.bind}.t" value="${esc(x.t)}" aria-label="To-do">
+  ${x.day?`<span class="pill ${x.day===today()?'':'plain'} nday">${noteDay(x.day)}</span>`:''}
+  <span class="nacts">${x.done?'':`<button class="iconbtn" data-act="noteUp" data-key="${esc(x.key)}" ${i===0?'disabled':''} aria-label="Move up">${ic('caret','up')}</button><button class="iconbtn" data-act="noteDown" data-key="${esc(x.key)}" ${i===open.length-1?'disabled':''} aria-label="Move down">${ic('caret')}</button><button class="movebtn" data-act="noteDayPick" data-key="${esc(x.key)}" data-day="${x.day}" title="${x.day?'Move to another day':'Put it on a day'}">${ic('day')}Day</button><button class="movebtn" data-act="noteToTodo" data-key="${esc(x.key)}" title="Move to Projects &amp; to-dos">${ic('right')}To-dos</button>`}<button class="iconbtn" data-act="noteDel" data-key="${esc(x.key)}" aria-label="Delete">${ic('x')}</button></span></div>`;
+ const notes=(db.notes||[]).map((n,i)=>[n,i]).sort((a,b)=>(b[0].at||0)-(a[0].at||0));
+ return head('Notes','One to-do list for everything, and space to jot things down.',`<button class="btn" data-act="noteNew">${ic('plus')}New note</button>`)+`
+ <div class="grid2 split" style="align-items:start">
+  <section class="card"><div class="cardhead"><h3>To-do list</h3><span class="muted small num">${open.length} to do</span></div>
+   <p class="muted small" style="margin-top:4px">Your quick to-dos from the day plan show here too. Anything not ticked off by the end of its day moves to Projects &amp; to-dos.</p>
+   <input class="field" id="noteadd" data-add="note" placeholder="Add a to-do and press Enter" style="margin:12px 0 6px;font-size:1rem" enterkeyhint="done">
+   <div class="nlist">${open.map(row).join('')||'<div class="empty">Nothing on your list. Add something above, or in today\'s quick to-dos.</div>'}</div>
+   ${done.length?`<div class="rule"></div><div class="row" style="justify-content:space-between"><span class="sec" style="margin:0">Done (${done.length})</span>${done.some(x=>!x.day)?`<button class="btn sm" data-act="noteClear">Clear ticked</button>`:''}</div><div class="nlist">${done.map(row).join('')}</div>`:''}
+  </section>
+  <div class="stack">${notes.map(([n,i])=>`<section class="card note"><div class="row" style="gap:8px;flex-wrap:nowrap"><input class="ntitle" id="ntt_${n.id}" data-bind="notes.${i}.title" value="${esc(n.title||'')}" placeholder="Title"><button class="iconbtn" data-act="noteRm" data-id="${n.id}" aria-label="Delete note">${ic('x')}</button></div><textarea class="nbody" id="ntb_${n.id}" data-bind="notes.${i}.body" placeholder="Write anything…">${esc(n.body||'')}</textarea></section>`).join('')||`<section class="card"><h3>Notes</h3><p class="muted small" style="margin-top:4px">Tap <b>New note</b> to jot something down.</p></section>`}</div>
+ </div>`}
 
 /* ---------- GROWTH ---------- */
 function vGrowth(){const s=S.sub.growth;
@@ -1821,9 +1879,9 @@ function signBanner(){if(!configured())return '';
  const again=!!ls.get('sadhana.signedIn');
  return `<div class="signin"><p>${again?'Reconnect to Google Drive to sync your latest changes.':'Sign in with Google to keep this planner in your own Google Drive and use it on your Mac and iPhone.'}</p><button class="btn primary gbtn" data-act="signIn">${GICON}${again?'Reconnect':'Sign in with Google'}</button></div>`}
 
-const VIEWS={home:vHome,planning:vPlanning,projects:vProjects,growth:vGrowth,health:vHealth,shop:vShop,finance:vFinance,org:vOrg,bar:vBar,sat:vSat,settings:vSettings};
+const VIEWS={home:vHome,planning:vPlanning,projects:vProjects,growth:vGrowth,health:vHealth,shop:vShop,finance:vFinance,org:vOrg,bar:vBar,notes:vNotes,sat:vSat,settings:vSettings};
 function renderNav(){document.getElementById('nav').innerHTML=NAV.map(([k,l])=>`<button class="${S.view===k?'on':''}" data-act="nav" data-v="${k}">${ic(NICON[k])}<span>${l}</span></button>`).join('')}
-function render(){const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;const tl0=document.getElementById('tls'),tlTop=tl0?tl0.scrollTop:null,tlKey=tl0?tl0.dataset.key:null;
+function render(){if(db)rollQuick();const a=document.activeElement,aid=a&&a.id,pos=a&&a.selectionStart;const tl0=document.getElementById('tls'),tlTop=tl0?tl0.scrollTop:null,tlKey=tl0?tl0.dataset.key:null;
  renderNav();document.getElementById('view').innerHTML=signBanner()+VIEWS[S.view]();{const ts=document.getElementById('tmslot');if(ts)ts.innerHTML=(S.view==='home'||S.view==='bar')?'':tmPill()}tickClock();hydrate();{const n=document.getElementById('tls');if(n){n.scrollTop=(tlTop!=null&&n.dataset.key===tlKey)?tlTop:(+n.dataset.start)/60*HH}}
  if(aid){const e=document.getElementById(aid);if(e){e.focus();try{if(pos!=null)e.setSelectionRange(pos,pos)}catch(_){}}}}
 async function hydrate(){for(const el of document.querySelectorAll('[data-file]')){const u=await fileURL(el.dataset.file);if(u)el.src=u}}
@@ -1903,6 +1961,16 @@ const A={
  calWhat:e=>{db.settings.gcalWhat={...calWhat(),[e.dataset.k]:e.checked};save();calSoon()},
  calShow:e=>{const s=new Set(showCals());if(e.checked)s.add(e.dataset.id);else s.delete(e.dataset.id);db.settings.gcalShow=[...s];C.ext={};C.extAt={};save();render()},
  clearFile:e=>{MODAL.clear[e.dataset.k]=1;e.parentElement.textContent='Will be removed when you save'},
+ noteUp:e=>noteShift(e.dataset.key,-1),
+ noteDown:e=>noteShift(e.dataset.key,1),
+ noteToTodo:e=>{snapUndo();const tt=noteTake(e.dataset.key);if(!tt)return;db.todos.push({id:uid(),title:tt,priority:'Normal'});save();render();toast('Moved to Projects & to-dos',true)},
+ noteDel:e=>{snapUndo();noteTake(e.dataset.key);save();render();toast('Deleted',true)},
+ noteClear:()=>{snapUndo();db.noteTodos=db.noteTodos.filter(x=>!x.done);save();render();toast('Cleared',true)},
+ noteDayPick:e=>{if(e.parentNode.querySelector('.notepick'))return;const i=document.createElement('input');i.type='date';i.className='field notepick';i.min=today();i.value=e.dataset.day||today();i.dataset.key=e.dataset.key;i.setAttribute('aria-label','Choose a day');e.after(i);e.hidden=true;
+  if(e.dataset.day){const b=document.createElement('button');b.className='movebtn';b.dataset.act='noteNoDay';b.dataset.key=e.dataset.key;b.textContent='No day';i.after(b)}i.focus();try{i.showPicker()}catch(x){}},
+ noteNoDay:e=>{snapUndo();const w=noteMove(e.dataset.key,'');save();render();if(w)toast('Kept on your list with no day',true)},
+ noteNew:()=>{const id=uid();db.notes=db.notes||[];db.notes.push({id,title:'',body:'',at:Date.now()});save();render();setTimeout(()=>{const t=document.getElementById('ntt_'+id);if(t)t.focus()},30)},
+ noteRm:e=>{const n=(db.notes||[]).find(x=>x.id===e.dataset.id);if(n&&((n.title||'').trim()||(n.body||'').trim())&&!e.classList.contains('sure')){e.classList.add('sure');toast('Tap × again to delete this note');return}db.notes=db.notes.filter(x=>x.id!==e.dataset.id);save();render()},
  coToday:e=>{snapUndo();const w=coMove(e.dataset.key,today());save();render();toast(`Moved to today${coWhere(w)}`,true)},
  coPick:e=>{if(e.nextElementSibling&&e.nextElementSibling.classList.contains('copick'))return;const i=document.createElement('input');i.type='date';i.className='field copick';i.min=today();i.value=addDays(today(),1);i.dataset.key=e.dataset.key;i.setAttribute('aria-label','Choose a day');e.after(i);e.hidden=true;i.focus();try{i.showPicker()}catch(x){}},
  coDrop:e=>{snapUndo();coDrop(e.dataset.key);save();render();toast('Let go',true)},
@@ -1922,7 +1990,7 @@ const A={
  moveTodo:e=>{const t=byId('todos',e.dataset.id);if(!t)return;const to=moveTarget(e.dataset.from||today());snapUndo();const due=moveTodoTo(t,to);save();render();toast(`Moved to ${dayWord(to)}${due?', due date too':''}`,true)},
  dayMove:e=>{const d=e.dataset.d,to=moveTarget(d);snapUndo();const w=moveDayLine(d,e.dataset.k,+e.dataset.i,to);if(!w)return;save();render();toast(`Moved to ${dayWord(to)}'s ${w}`,true)},
  moveAll:e=>{const r=moveAllFrom(e.dataset.from||today());if(!r.n){toast('Nothing left to move');return}save();render();toast(`Moved ${r.n} to ${dayWord(r.to)}${r.due?` (${r.due} due date${r.due===1?'':'s'} too)`:''}`,true)},
- undo:()=>{if(!UNDO)return;db.todos=UNDO.todos;db.days=UNDO.days;UNDO=null;save();render();toast('Undone')},
+ undo:()=>{if(!UNDO)return;db.todos=UNDO.todos;db.days=UNDO.days;if(UNDO.noteTodos){db.noteTodos=UNDO.noteTodos;db.noteOrder=UNDO.noteOrder}UNDO=null;save();render();toast('Undone')},
  toggleTodo:e=>{const t=byId('todos',e.dataset.id);t.done=!t.done;t.doneOn=t.done?today():'';save();render()},
  toggle:e=>{const x=byId(e.dataset.col,e.dataset.id);x[e.dataset.k]=!x[e.dataset.k];save();render()},
  habit:e=>{const d=e.dataset.d,h=e.dataset.h;const l=db.habitLog[d]||(db.habitLog[d]=[]);const i=l.indexOf(h);if(i>=0)l.splice(i,1);else l.push(h);save();render()},
@@ -1968,6 +2036,7 @@ const A={
  wipe:e=>{if(e.dataset.sure){db=seed();db.examples=false;for(const k in db){if(Array.isArray(db[k]))db[k]=db[k].filter(x=>!x.ex)}db.habitLog={};db.days={};db.months={};db.years={};db.fitPlan={};save();render();toast('Erased')}else{e.dataset.sure=1;e.textContent='Tap again to erase everything'}}
 };
 const ADD={
+ note:v=>{const t=v.trim();if(!t)return;db.noteTodos=db.noteTodos||[];db.noteTodos.push({id:uid(),t,done:false,at:Date.now()})},
  caseType:v=>{S.f.ctOpen=true;const t=caseTypes();const n=v.trim();if(!n)return;if(t.some(x=>x.toLowerCase()===n.toLowerCase())){toast('Already there');return}t.push(n)},
  shop:v=>{const n=addShop(v,'');if(!n)toast('Already on your list')},
  matter:v=>db.matters.push({id:'m_'+uid(),name:v}),
@@ -1984,6 +2053,7 @@ document.addEventListener('click',ev=>{if(ev.target.closest&&ev.target.closest('
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&MODAL)closeModal();
  const t=ev.target;if(ev.key==='Enter'&&t.dataset&&t.dataset.add&&t.value.trim()){ADD[t.dataset.add](t.value.trim(),t);t.value='';save();render();}
  if((ev.key==='Enter'||ev.key===' ')&&t.getAttribute&&t.getAttribute('role')==='button'&&t.dataset.act){ev.preventDefault();A[t.dataset.act](t,ev)}});
+document.addEventListener('change',ev=>{const t=ev.target;if(!t.classList||!t.classList.contains('notepick')||!t.value)return;if(t.value<today()){toast('Pick today or a later day');return}snapUndo();const w=noteMove(t.dataset.key,t.value);save();render();if(w)toast(`Moved to ${w}`,true)});
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.classList||!t.classList.contains('copick')||!t.value)return;if(t.value<today()){toast('Pick today or a later day');return}snapUndo();const w=coMove(t.dataset.key,t.value);save();render();toast(`Moved to ${dayWord(t.value)}${coWhere(w)}`,true)});
 document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.bind&&t.type!=='checkbox'&&t.tagName!=='SELECT'){setPath(t.dataset.bind,t.dataset.num?Number(t.value):t.value);save()}
  if(t.dataset.filter){S.f[t.dataset.filter]=t.value;render()}});
